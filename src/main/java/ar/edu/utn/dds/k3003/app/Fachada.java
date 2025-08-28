@@ -1,67 +1,112 @@
 package ar.edu.utn.dds.k3003.app;
 
+import ar.edu.utn.dds.k3003.domain.EstrategiaConsenso;
+import ar.edu.utn.dds.k3003.domain.Fuente;
+import ar.edu.utn.dds.k3003.facades.FachadaAgregador;
 import ar.edu.utn.dds.k3003.facades.FachadaFuente;
-import ar.edu.utn.dds.k3003.facades.FachadaProcesadorPdI;
-import ar.edu.utn.dds.k3003.facades.dtos.ColeccionDTO;
+import ar.edu.utn.dds.k3003.facades.dtos.ConsensosEnum;
+import ar.edu.utn.dds.k3003.facades.dtos.FuenteDTO;
 import ar.edu.utn.dds.k3003.facades.dtos.HechoDTO;
-import ar.edu.utn.dds.k3003.facades.dtos.PdIDTO;
-import ar.edu.utn.dds.k3003.model.Coleccion;
-import ar.edu.utn.dds.k3003.repository.ColeccionRepository;
-import ar.edu.utn.dds.k3003.repository.InMemoryColeccionRepo;
-import java.util.List;
-import java.util.NoSuchElementException;
-import lombok.val;
+import ar.edu.utn.dds.k3003.repositories.EstrategiaConsensoRepository;
+import ar.edu.utn.dds.k3003.repositories.FuenteClient;
+import ar.edu.utn.dds.k3003.repositories.FuenteClientImpl;
+import ar.edu.utn.dds.k3003.repositories.FuenteRepository;
+import ar.edu.utn.dds.k3003.repositories.InMemoryEstrategiaConsensoRepository;
+import ar.edu.utn.dds.k3003.repositories.InMemoryFuenteRepository;
 
-public class Fachada implements FachadaFuente {
+import java.util.*;
+import java.util.stream.Collectors;
 
-  private ColeccionRepository coleccionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 
-  public Fachada() {
-    this.coleccionRepository = new InMemoryColeccionRepo();
-  }
+@Service
+public class Fachada implements FachadaAgregador {
 
-  @Override
-  public ColeccionDTO agregar(ColeccionDTO coleccionDTO) {
-    if (this.coleccionRepository.findById(coleccionDTO.nombre()).isPresent()){
-      throw  new IllegalArgumentException(coleccionDTO.nombre() + " ya existe");
+    private final FuenteRepository fuenteRepository;
+    private final EstrategiaConsensoRepository estrategiaConsensoRepository;
+    private final FuenteClient fuenteClient;
+
+    private final Map<String, FachadaFuente> fachadaFuentes = new HashMap<>();
+
+    protected Fachada() {
+        this.fuenteRepository = new InMemoryFuenteRepository();
+        this.estrategiaConsensoRepository = new InMemoryEstrategiaConsensoRepository();
+        this.fuenteClient = new FuenteClientImpl(new org.springframework.web.client.RestTemplate());
     }
-    val coleccion = new Coleccion(coleccionDTO.nombre(), coleccionDTO.descripcion());
-    this.coleccionRepository.save(coleccion);
-    return new ColeccionDTO(coleccion.getNombre(), coleccion.getDescripcion());
-  }
 
-  @Override
-  public ColeccionDTO buscarColeccionXId(String coleccionId) throws NoSuchElementException {
-    val coleccionOptional = this.coleccionRepository.findById(coleccionId);
-    if(coleccionOptional.isEmpty()){
-      throw  new NoSuchElementException(coleccionId + " no existe");
+    @Autowired
+    public Fachada(FuenteRepository fuenteRepository, EstrategiaConsensoRepository estrategiaConsensoRepository, FuenteClient fuenteClient) {
+        this.fuenteRepository = fuenteRepository;
+        this.estrategiaConsensoRepository = estrategiaConsensoRepository;
+        this.fuenteClient = fuenteClient;
     }
-    val coleccion = coleccionOptional.get();
-    return new ColeccionDTO(coleccion.getNombre(),coleccion.getDescripcion());
-  }
 
-  @Override
-  public HechoDTO agregar(HechoDTO hechoDTO) {
-    return null;
-  }
+    @Override
+    public FuenteDTO agregar(FuenteDTO fuenteDTO) {
+        Fuente fuente = new Fuente();
+        fuente.setNombre(fuenteDTO.nombre());
+        fuente.setDireccion(fuenteDTO.endpoint());
+        Fuente nuevaFuente = this.fuenteRepository.save(fuente);
+        return new FuenteDTO(nuevaFuente.getId().toString(), nuevaFuente.getNombre(), nuevaFuente.getDireccion());
+    }
 
-  @Override
-  public HechoDTO buscarHechoXId(String hechoId) throws NoSuchElementException {
-    return null;
-  }
+    @Override
+    public List<FuenteDTO> fuentes() {
+        List<FuenteDTO> fuentes = this.fuenteRepository
+                .findAll()
+                .stream()
+                .map(fuente -> new FuenteDTO(fuente.getId().toString(), fuente.getNombre(), fuente.getDireccion()))
+                .toList();
+        if (fuentes.isEmpty()) {
+            throw new NoSuchElementException();
+        }
+        return fuentes;
+    }
 
-  @Override
-  public List<HechoDTO> buscarHechosXColeccion(String coleccionId) throws NoSuchElementException {
-    return null;
-  }
+    @Override
+    public FuenteDTO buscarFuenteXId(String id) {
+        Optional<Fuente> fuente = this.fuenteRepository.findById(Long.parseLong(id));
+        return fuente.map(value -> new FuenteDTO(value.getId().toString(), value.getNombre(), value.getDireccion()))
+                .orElseThrow(NoSuchElementException::new);
+    }
 
-  @Override
-  public void setProcesadorPdI(FachadaProcesadorPdI procesador) {
+    @Override
+    public void setConsensoStrategy(ConsensosEnum consenso, String nombreColeccion) {
+        EstrategiaConsenso estrategiaConsenso = new EstrategiaConsenso(nombreColeccion, consenso);
+        this.estrategiaConsensoRepository.save(estrategiaConsenso);
+    }
 
-  }
+    public ConsensosEnum getConsensoStrategy(String nombreColeccion) {
+        Optional<EstrategiaConsenso> estrategiaConsenso = this.estrategiaConsensoRepository.findById(nombreColeccion);
+        return estrategiaConsenso.map(EstrategiaConsenso::getConsenso).orElse(ConsensosEnum.TODOS);
+    }
 
-  @Override
-  public PdIDTO agregar(PdIDTO pdIDTO) throws IllegalStateException {
-    return null;
-  }
+    @Override
+    public List<HechoDTO> hechos(String nombreColeccion) {
+        ConsensosEnum consenso = this.getConsensoStrategy(nombreColeccion);
+        List<HechoDTO> hechos = fuenteClient.buscarHechosPorColeccion(nombreColeccion);
+        // List<HechoDTO> hechos = this.fachadaFuentes.values().stream()
+        //         .flatMap(f -> f.buscarHechosXColeccion(nombreColeccion).stream())
+        //         .toList();
+
+        Map<String, List<HechoDTO>> agrupados = hechos.stream()
+                .collect(Collectors.groupingBy(HechoDTO::titulo));
+
+
+        return switch (consenso) {
+            case TODOS -> agrupados.values().stream()
+                            .map(list -> list.get(0))
+                            .toList();
+            case AL_MENOS_2 ->  agrupados.values().stream()
+                        .filter(list -> list.size() >= 2)
+                        .map(list -> list.get(0))
+                        .toList();
+        };
+    }
+
+    @Override
+    public void addFachadaFuentes(String fuenteId, FachadaFuente fuente) {
+        this.fachadaFuentes.put(fuenteId, fuente);
+    }
 }

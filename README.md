@@ -1,3 +1,9 @@
-[![Review Assignment Due Date](https://classroom.github.com/assets/deadline-readme-button-22041afd0340ce965d47ae6ef1cefeee28c7c493a6346c4f15d667ab976d596c.svg)](https://classroom.github.com/a/PsebHB1P)
-# 2025-tp-template
-Template para TP UTN-DDS Sábados 
+# 2025-tp-entrega-2-cnmorocho
+
+**Alumno: Carlos Nahuel Morocho Retamozo**
+
+
+Para ejecutar las pruebas:
+```bash
+mvn clean compile exec:java -Dexec.mainClass=ar.edu.utn.dds.k3003.Evaluador -Dexec.classpathScope=test
+```
